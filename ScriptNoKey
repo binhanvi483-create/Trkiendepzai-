@@ -1,0 +1,138 @@
+-- =========================================================
+-- NAME: TRKIENDEPZAI HUB - LƯƠNG ĐẮC BẰNG ULTIMATE EDITION
+-- UPDATE: ADDED AUTO QUEST & AUTO CHEST FARM
+-- =========================================================
+local Lib = loadstring(game:HttpGet("https://githubusercontent.com"))()
+local Window = Lib.CreateLib("★ TRKIENDEPZAI HUB - THPT LƯƠNG ĐẮC BẰNG ★", "BloodTheme")
+
+local Plr = game.Players.LocalPlayer
+local Wsp = game.Workspace
+local TwS = game.TweenService
+local AtkSpd, SelectedWep, FarmLvl, FarmBoss, FarmChest = 0.1, "Melee", false, false, false
+local Bosses = {"Saber Expert", "The Saw", "Yeti", "Vice Admiral", "Don Swan", "Jeremy"}
+local Islands = {["Starter"] = Vector3.new(979, 12, 1242), ["Jungle"] = Vector3.new(-1204, 12, 330), ["Desert"] = Vector3.new(944, 12, 4321), ["Frozen"] = Vector3.new(1255, 6, -4912)}
+
+-- TAB 1: FARM LEVEL & TIỆN ÍCH CÀY CUỐC
+local T1 = Window:NewTab("⚔️ FARM LEVEL")
+local S1 = T1:NewSection("Hệ Thống Cày Cuốc Tự Động")
+S1:NewDropdown("Chọn Vũ Khí Để Farm", "", {"Melee", "Blox Fruit", "Sword"}, function(w) SelectedWep = w end)
+S1:NewDropdown("Tốc Độ Farm Lan", "", {"Fast", "Slow"}, function(s) AtkSpd = (s == "Fast" and 0.1 or 0.4) end)
+S1:NewToggle("Auto Farm Level + Tự Nhận Quest", "", function(t) FarmLvl = t end)
+S1:NewToggle("Auto Gom Rương Vàng (Farm Chest)", "", function(t) FarmChest = t end)
+S1:NewDropdown("Chọn Boss Mục Tiêu", "", Bosses, function(b) _G.TargetBoss = b end)
+S1:NewToggle("Auto Săn Boss Server", "", function(t) FarmBoss = t end)
+
+-- TAB 2: FIX LAG
+local T2 = Window:NewTab("⚡ FIX LAG & FPS")
+local S2 = T2:NewSection("Tối Ưu Hóa Điện Thoại")
+S2:NewButton("Kích Hoạt 120 FPS / Giảm Tải Net", function()
+    if setfpscap then setfpscap(120) else settings().Network.IncomingReplicationLag = 0 end
+end)
+S2:NewButton("Bật Cấu Hình Thấp (Smooth Plastic)", function()
+    game.Lighting.GlobalShadows = false
+    for _, v in pairs(Wsp:GetDescendants()) do
+        if v:IsA("BasePart") or v:IsA("Texture") then v.Material = Enum.Material.SmoothPlastic; if v:IsA("Texture") or v:IsA("Decal") then v:Destroy() end end
+    end
+end)
+S2:NewButton("Ẩn Hiệu Ứng Chiêu Thức (Anti-Lag Skill)", function()
+    for _, v in pairs(Wsp:GetDescendants()) do if v:IsA("ParticleEmitter") or v:IsA("Smoke") then v.Enabled = false end end
+end)
+
+-- TAB 3: TRÁI ÁC QUỶ
+local T3 = Window:NewTab("🍎 TRÁI ÁC QUỶ")
+local S3 = T3:NewSection("Định Vị Xuyên Tường & Lưu Trữ")
+S3:NewToggle("Bật Định Vị Trái Xuyên Tường", "", function(t)
+    _G.FruitESP = t
+    while _G.FruitESP and task.wait(2) do
+        for _, o in pairs(Wsp:GetChildren()) do
+            if (string.find(string.lower(o.Name), "fruit") or o:FindFirstChild("Handle")) and not o:FindFirstChild("TrKienESP") then
+                local b = Instance.new("BillboardGui", o); b.Name = "TrKienESP"; b.AlwaysOnTop = true; b.Size = UDim2.new(0,100,0,30)
+                local l = Instance.new("TextLabel", b); l.Size = UDim2.new(1,0,1,0); l.Text = "🍎 " .. o.Name; l.TextColor3 = Color3.fromRGB(255,234,0); l.BackgroundTransparency = 1
+            end
+        end
+    end
+end)
+S3:NewButton("Bay Nhặt Trái Tốc Độ An Toàn", function()
+    local target, close = nil, math.huge
+    for _, o in pairs(Wsp:GetChildren()) do
+        if string.find(string.lower(o.Name), "fruit") or o:FindFirstChild("Handle") then
+            local p = o:IsA("Tool") and o.Handle or o; local d = (Plr.Character.HumanoidRootPart.Position - p.Position).Magnitude
+            if d < close then close, target = d, p end
+        end
+    end
+    if target then TwS:Create(Plr.Character.HumanoidRootPart, TweenInfo.new(close/65, Enum.EasingStyle.Linear), {CFrame = target.CFrame}):Play() end
+end)
+S3:NewButton("Cất Trái Vào Rương Đồ", function()
+    local f = Plr.Character:FindFirstChildOfClass("Tool")
+    if f and f.ToolTip == "Blox Fruit" then game.ReplicatedStorage.StoreFruit:InvokeServer(f.Name) end
+end)
+
+-- TAB 4: ĐẢO (ISLANDS)
+local T4 = Window:NewTab("🏝️ DỊCH CHUYỂN ĐẢO")
+local S4 = T4:NewSection("Bản Cập Nhật Mới Nhất")
+for name, pos in pairs(Islands) do
+    S4:NewButton("Lướt Gió Đến Đảo: " .. name, function()
+        local hrp = Plr.Character.HumanoidRootPart
+        TwS:Create(hrp, TweenInfo.new((hrp.Position - pos).Magnitude/320, Enum.EasingStyle.Linear), {CFrame = CFrame.new(pos)}):Play()
+    end)
+end
+
+-- HỆ THỐNG PHỤ TRỢ: TỰ ĐỘNG NHẬN NHIỆM VỤ THEO LEVEL (AUTO QUEST)
+local function GetQuest()
+    local lvl = Plr.Data.Level.Value
+    local qName, qID = "Bandit", 1
+    if lvl >= 10 and lvl < 15 then qName, qID = "Monkey", 1
+    elseif lvl >= 15 and lvl < 30 then qName, qID = "Gorilla", 2
+    elseif lvl >= 30 and lvl < 60 then qName, qID = "Pirate", 1
+    end
+    -- Gọi Event nhận nhiệm vụ của hệ thống Blox Fruit bản mới
+    if Plr.PlayerGui.Main:FindFirstChild("Quest") and not Plr.PlayerGui.Main.Quest.Visible then
+        game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer("StartQuest", qName .. "Quest", qID)
+    end
+end
+
+-- VÒNG LẶP CHẠY NGẦM LOGIC FARM HỆ THỐNG
+task.spawn(function()
+    while task.wait() do
+        if Plr.Character and Plr.Character:FindFirstChild("HumanoidRootPart") then
+            -- 1. XỬ LÝ AUTO FARM LEVEL + QUEST
+            if FarmLvl then
+                GetQuest()
+                local bp = Plr.Backpack:FindFirstChild(SelectedWep) or Plr.Character:FindFirstChild(SelectedWep)
+                if bp and bp.Parent == Plr.Backpack then Plr.Character.Humanoid:EquipTool(bp) end
+                game:GetService("VirtualUser"):Button1Down(Vector2.new(0,0))
+                
+                for _, e in pairs(Wsp.Enemies:GetChildren()) do
+                    if e:FindFirstChild("HumanoidRootPart") and e.Humanoid.Health > 0 then
+                        e.HumanoidRootPart.CFrame = Plr.Character.HumanoidRootPart.CFrame + Vector3.new(0,0,4)
+                        e.HumanoidRootPart.CanCollide = false
+                    end
+                end
+                task.wait(AtkSpd)
+                
+            -- 2. XỬ LÝ AUTO GOM RƯƠNG (FARM CHEST)
+            elseif FarmChest then
+                for _, v in pairs(Wsp:GetChildren()) do
+                    if string.find(v.Name, "Chest") and v:IsA("Part") then
+                        Plr.Character.HumanoidRootPart.CFrame = v.CFrame
+                        task.wait(0.2) -- Đợi nhặt rương xong mới chuyển sang rương khác để tránh văng game
+                        break
+                    end
+                end
+                
+            -- 3. XỬ LÝ AUTO BOSS
+            elseif FarmBoss and _G.TargetBoss then
+                local bp = Plr.Backpack:FindFirstChild(SelectedWep) or Plr.Character:FindFirstChild(SelectedWep)
+                if bp and bp.Parent == Plr.Backpack then Plr.Character.Humanoid:EquipTool(bp) end
+                game:GetService("VirtualUser"):Button1Down(Vector2.new(0,0))
+                
+                local b = Wsp.Enemies:FindFirstChild(_G.TargetBoss) or Wsp:FindFirstChild(_G.TargetBoss)
+                if b and b:FindFirstChild("HumanoidRootPart") and b.Humanoid.Health > 0 then
+                    Plr.Character.HumanoidRootPart.CFrame = b.HumanoidRootPart.CFrame + Vector3.new(0,5,0)
+                end
+                task.wait(AtkSpd)
+            end
+        end
+    end
+end)
+  
